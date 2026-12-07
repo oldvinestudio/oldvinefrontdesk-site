@@ -1,0 +1,10 @@
+BEGIN:VCARD
+VERSION:3.0
+N:;Sample: Your Business Name;;;
+FN:Sample: Your Business Name
+ORG:Sample card by Old Vine Studio
+URL:https://oldvinefrontdesk.com/services/scan-and-save-card/
+NOTE:This is a sample contact from the Scan & Save Card demo at oldvinefron
+ tdesk.com. Your own card saves your real name\, number\, email\, website a
+ nd logo.
+END:VCARD

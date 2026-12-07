@@ -1,8 +1,15 @@
 /* Old Vine Studio site script.
    - Google Analytics 4 loads only when (a) window.OVS_GA_ID (set in /assets/ga-id.js) is a real ID,
      (b) the visitor clicked Accept on the notice, and (c) the browser does not send Global Privacy Control.
-   - Events: quote_click, info_click, help_click, demo_call_click, preview_start, package_view, scroll_depth,
+   - Events: quote_click, info_click, help_click, email_click, demo_call_click, phone_click, text_click, social_click,
+     preview_start, package_view, scroll_depth, quote_form_start, quote_form_step, quote_form_error,
      generate_lead (quote form, only reaches GA after consent like every other event).
+     Card pages add card_action (/card/) and card_demo (Scan & Save demo) through window.ovsTrack.
+   - Consent Mode v2: gtag loads only after Accept; it then sets analytics_storage granted and all ad signals
+     denied (no ads, no Google signals, no ad personalization).
+   - Campaign tags (utm_*) on the landing URL are held in sessionStorage for that tab only (never with GPC,
+     never sent unless the visitor accepts), so a visit from a QR code or card link that accepts on a later page
+     is still credited to that link. Cleared once used and when the tab closes.
    - Quote form on /contact/#quote: two steps, builds a mailto to quote@ (no backend; SITE_REVIEW 6.1).
    - Every event is also pushed to window.OVS_EVENTS (local only, for testing; nothing is sent without consent).
    - Safe on every page, including /front-desk/, /preview/ and /unsubscribe/ (no required elements). */
@@ -14,18 +21,42 @@
   var gaConfigured = /^G-[A-Z0-9]{4,}$/.test(gaId) && gaId !== PLACEHOLDER;
   var gpc = navigator.globalPrivacyControl === true;
   var gaLoaded = false;
+  var UTM_KEY = "ovs-utm";
+  var UTM_FIELDS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
   window.OVS_EVENTS = window.OVS_EVENTS || [];
 
   function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+  function hasUtm(search) { return /[?&]utm_[a-z]+=/i.test(search || ""); }
+  /* keep the landing page's campaign tags for this tab only, so consent on a later page keeps the source */
+  function captureUtm() {
+    if (!gaConfigured || gpc || !hasUtm(location.search)) return;
+    try {
+      var p = new URLSearchParams(location.search), keep = new URLSearchParams();
+      UTM_FIELDS.forEach(function (k) { var v = p.get(k); if (v) keep.set(k, v.slice(0, 100)); });
+      if (keep.toString()) sessionStorage.setItem(UTM_KEY, keep.toString());
+    } catch (e) {}
+  }
+  function takeUtm() {
+    var v = null;
+    try { v = sessionStorage.getItem(UTM_KEY); sessionStorage.removeItem(UTM_KEY); } catch (e) {}
+    return v;
+  }
 
   function loadGA() {
     if (gaLoaded || !gaConfigured || gpc) return;
     gaLoaded = true;
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () { window.dataLayer.push(arguments); };
+    window.gtag("consent", "default", { analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
     window.gtag("js", new Date());
-    window.gtag("config", gaId);
+    var cfg = { allow_google_signals: false, allow_ad_personalization_signals: false };
+    var utm = takeUtm();
+    if (utm && !hasUtm(location.search)) {
+      cfg.page_location = location.origin + location.pathname + "?" + utm + (location.search ? "&" + location.search.slice(1) : "");
+    }
+    window.gtag("config", gaId, cfg);
     var s = document.createElement("script");
     s.async = true;
     s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(gaId);
@@ -186,8 +217,16 @@
         if (lower.indexOf("mailto:quote@") === 0) track("quote_click", { service: service, subject: subj, cta_location: location_ });
         else if (lower.indexOf("mailto:info@") === 0) track("info_click", { subject: subj, cta_location: location_ });
         else if (lower.indexOf("mailto:help@") === 0) track("help_click", { subject: subj, cta_location: location_ });
+        else track("email_click", { subject: subj, cta_location: location_ });
       } else if (lower.indexOf("tel:") === 0) {
-        track("demo_call_click", { number: href.slice(4), cta_location: location_ });
+        var num = href.slice(4).replace(/[^\d+]/g, "");
+        if (num.slice(-10) === "9515014478") track("demo_call_click", { number: href.slice(4), cta_location: location_ });
+        else track("phone_click", { cta_location: location_ });
+      } else if (lower.indexOf("sms:") === 0) {
+        track("text_click", { cta_location: location_ });
+      } else if (/^https?:\/\/([a-z0-9-]+\.)*(instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|threads\.net|linkedin\.com|youtube\.com|pinterest\.com)(\/|$)/.test(lower)) {
+        var net = lower.replace(/^https?:\/\/(www\.)?/, "").split(/[\/.]/)[0];
+        track("social_click", { network: net, cta_location: location_ });
       } else if (/^(https:\/\/oldvinefrontdesk\.com)?\/preview\/?/.test(href)) {
         track("preview_start", { cta_location: location_ });
       }
@@ -296,11 +335,16 @@
     if ("IntersectionObserver" in window && document.querySelector(".mobile-cta")) {
       new IntersectionObserver(function (en) { document.body.classList.toggle("form-in-view", en[0].isIntersecting); }, { threshold: 0.05 }).observe(form.parentNode);
     }
-    form.addEventListener("change", function (e) { if (e.target.name === "stage") tips(); });
+    var started = false;
+    function startOnce() { if (!started) { started = true; track("quote_form_start", { form: "quote" }); } }
+    function fail(step, field) { track("quote_form_error", { form: "quote", step: step, field: field }); }
+    form.addEventListener("focusin", startOnce);
+    form.addEventListener("change", function (e) { startOnce(); if (e.target.name === "stage") tips(); });
     form.querySelector(".qnext").addEventListener("click", function () {
-      if (!stage()) { err.textContent = "Please choose whether you're starting a new business or already open."; return; }
-      if (!needs().length) { err.textContent = "Please pick at least one thing you need (or \"Not sure yet\")."; return; }
+      if (!stage()) { err.textContent = "Please choose whether you're starting a new business or already open."; fail(1, "stage"); return; }
+      if (!needs().length) { err.textContent = "Please pick at least one thing you need (or \"Not sure yet\")."; fail(1, "need"); return; }
       show(2);
+      track("quote_form_step", { form: "quote", step: 2 });
       var f = document.getElementById("qName"); if (f) f.focus();
     });
     form.querySelector(".qback").addEventListener("click", function () { show(1); });
@@ -326,8 +370,8 @@
     }
     form.addEventListener("submit", function (e) {
       e.preventDefault();
-      if (!val("name")) { err.textContent = "Please add your name."; form.elements.name.focus(); return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val("email"))) { err.textContent = "Please add an email address I can reply to."; form.elements.email.focus(); return; }
+      if (!val("name")) { err.textContent = "Please add your name."; fail(2, "name"); form.elements.name.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val("email"))) { err.textContent = "Please add an email address I can reply to."; fail(2, "email"); form.elements.email.focus(); return; }
       var body = request();
       var subject = "Quote request - " + needs().join(", ") + " - " + val("city");
       var href = "mailto:" + to + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body.replace(/\n/g, "\r\n"));
@@ -365,6 +409,7 @@
     initPackageView();
     initScroll();
     initConsentLinks();
+    captureUtm();
     var c = read(KEY);
     if (c === "granted") loadGA();
     else if (c !== "denied") showNotice();

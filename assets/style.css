@@ -527,7 +527,7 @@ a.work-card:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
 .owner-photo{margin:0;max-width:420px;width:100%}
 .owner-photo .monogram,.owner-photo img{aspect-ratio:1;width:100%;border-radius:24px;border:1px solid #2A3C5B;display:block;object-fit:cover}
 .owner-photo .monogram{position:relative;overflow:hidden;background:radial-gradient(circle at 28% 22%,rgba(155,224,30,.28),transparent 52%),radial-gradient(circle at 85% 90%,rgba(124,196,0,.14),transparent 45%),#0E1726;display:grid;place-items:center}
-.owner-photo .mono-c{font:800 clamp(7rem,22vw,12rem)/1 var(--display);letter-spacing:-.06em;background:linear-gradient(140deg,#C6F36A,#7CC400);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;transform:translateY(-4%)}
+.owner-photo .mono-c{font:800 clamp(7rem,22vw,12rem)/1 var(--display);letter-spacing:-.06em;background:linear-gradient(140deg,#C6F36A,#84CC0A);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;transform:translateY(-4%)}
 .owner-photo .mono-mark{position:absolute;right:8%;bottom:8%;width:22%;height:auto;opacity:.9}
 .owner-photo figcaption{margin-top:12px;font:600 .74rem/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .owner-photo.small{max-width:150px}
