@@ -509,11 +509,13 @@ main button,.btn{min-height:44px!important}.top .brand{min-height:44px}footer a{
   function closeLine(){ return R().windows ? "I've sent that window to the team. They'll text you shortly to confirm it." : "I've sent your request to the team. They'll text you shortly to confirm a time."; }
   function cap(t){ return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
   function priceLine(job, tr){ var r = R(); tr = tr || {}; var pro = tr.pro || "the tech", fee = tr.fee || "service call"; return r.quote ? "Our " + fee + " is $" + r.fee + ", and " + pro + " gives you the full price for " + job + " before any work starts." : cap(pro) + " looks at it first and gives you the full price before any work starts, so there are no surprises."; }
-  function emergencyLine(onCall){ return R().transfer ? "I'm connecting you to " + (onCall || "our on-call tech") + " now. If the call drops, they'll call you right back at this number." : "I've marked this urgent and alerted the owner right now. They'll call you back as soon as they can."; }
-  function rushLine(){ return "I can't promise a time, but I've marked this as a priority request and sent it to " + (owner() || "the owner") + " now. They'll text you back shortly with what's possible."; }
+  function emergencyLine(onCall){ var o = owner(); if(R().transfer){ var named = o && onCall === "the owner"; return "I'm connecting you to " + (named ? o : (onCall || "our on-call tech")) + " now. If the call drops, " + (named ? "you'll get a call right back" : "they'll call you right back") + " at this number."; } return o ? "I've marked this urgent and sent it to " + o + " right now. You'll get a call back as soon as possible." : "I've marked this urgent and alerted the owner right now. They'll call you back as soon as they can."; }
+  function rushLine(){ var o = owner(); return "I can't promise a time, but I've marked this as a priority request and sent it to " + (o || "the owner") + " now. " + (o ? "You'll get a text back" : "They'll text you back") + " shortly with what's possible."; }
   /* Greeting: the one place every trade's AI disclosure and recording notice is worded. */
   function poss(n){ return /s$/i.test(n) ? n + "'" : n + "'s"; }
-  function greet(extra){ var b = biz(); var g = "Thanks for calling " + b + ". This is " + poss(b) + " AI assistant. This call is recorded. " + (extra || "How can I help?"); if(R().spanish) g += " Para español, diga “español”."; return g; }
+  function hasPoss(n){ return /(['’]s|s['’])(?=[\s.,!?]|$)/i.test(n); }
+  function aiOf(n){ return hasPoss(n) ? "the AI assistant for " + n : poss(n) + " AI assistant"; }
+  function greet(extra){ var b = biz(), alt = hasPoss(b); var g = alt ? "Thanks for calling. You've reached the AI assistant for " + b + ". This call is recorded. " : "Thanks for calling " + b + ". This is " + poss(b) + " AI assistant. This call is recorded. "; g += alt && extra ? extra.replace(/^You've reached the /, "This is the ") : (extra || "How can I help?"); if(R().spanish) g += " Para español, diga “español”."; return g; }
 
   /* ---------- scenarios: [label, time, callerName, build()] ---------- */
   function T(job, prio, pref, extra){ var t = { Job:job, Priority:prio, Preferred:pref, Area:cityZip().city + " " + cityZip().zip }; if(extra) t.Note = extra; return t; }
@@ -1152,7 +1154,7 @@ main button,.btn{min-height:44px!important}.top .brand{min-height:44px}footer a{
     ["Out of our area","Wed 3:15 pm","Lee",function(){ return { lines:[
       ["ai",greet()],
       ["caller","Hi, I'm up in Bakersfield. Can you come out tomorrow?"],
-      ["ai","Thanks for calling. We serve " + cityZip().city + " and nearby cities, so Bakersfield is outside our area. I'm sorry we can't help this time."],
+      ["ai","We serve " + cityZip().city + " and nearby cities, so Bakersfield is outside our area. I'm sorry we can't help this time."],
       ["caller","No problem, thanks."]],
       ticket:{ Job:"Out-of-area caller (Bakersfield)", Priority:"None", Preferred:"—", Area:"Bakersfield 93301", Note:"Politely declined" },
       sms:"FYI only: out-of-area caller from Bakersfield was politely declined. Nothing to do.",
@@ -1160,7 +1162,7 @@ main button,.btn{min-height:44px!important}.top .brand{min-height:44px}footer a{
     ["“Are you a robot?”","Thu 5:50 pm","Pat",function(){ var rb = meta().robot; return { lines:[
       ["ai",greet()],
       ["caller","Wait, am I talking to a real person?"],
-      ["ai","No, I'm " + poss(biz()) + " AI assistant. I can take your request and get it to the team right away. What do you need?"],
+      ["ai","No, I'm " + aiOf(biz()) + ". I can take your request and get it to the team right away. What do you need?"],
       ["caller",rb ? rb[0] : "Oh, okay. I need someone to come look at a problem this week."],
       ["ai",askTime()],["caller",prefAnswer("Any morning this week.")],["ai",closeLine()]],
       ticket:T(rb ? cap(rb[1]) + ", details in transcript" : "Service visit, details in transcript","Standard",prefTicket("Any morning this week")),
@@ -1309,6 +1311,17 @@ main button,.btn{min-height:44px!important}.top .brand{min-height:44px}footer a{
   });
 
   ["bizName","ownerName","otherWhat","trade","city"].forEach(function(id){ var v = store("ovs-prev-" + id); if(v){ var el = $(id); if(el.tagName === "SELECT"){ if([].some.call(el.options, function(o){ return o.value === v; })) el.value = v; } else el.value = v; } });
+  (function(){
+    var q; try{ q = new URLSearchParams(location.search); }catch(e){ return; }
+    function clean(v, max){ return String(v || "").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max); }
+    [["biz","bizName"],["name","ownerName"],["what","otherWhat"]].forEach(function(p){ var el = $(p[1]), v = clean(q.get(p[0]), el.maxLength > 0 ? el.maxLength : 40); if(v) el.value = v; });
+    var t = clean(q.get("trade"), 30).toLowerCase();
+    if(!t && clean(q.get("what"), 40)) t = "other";
+    if(t && [].some.call($("trade").options, function(o){ return o.value === t; })) $("trade").value = t;
+    var c = clean(q.get("city"), 40).toLowerCase();
+    if(c) [].some.call($("city").options, function(o){ if(o.value.split("|")[0].toLowerCase() === c || o.textContent.trim().toLowerCase() === c){ $("city").value = o.value; return true; } return false; });
+    try{ var keep = new URLSearchParams(); q.forEach(function(v, k){ if(/^utm_/.test(k)) keep.append(k, v); }); var ks = keep.toString(); if(ks !== q.toString()) history.replaceState(null, "", location.pathname + (ks ? "?" + ks : "") + location.hash); }catch(e){}
+  })();
   S.trade = $("trade").value;
   renderChips(); renderAll();
 })();

@@ -1017,7 +1017,8 @@ html.no-js #lost,html.no-js .calc .rows,html.no-js #payback{display:none}
   function bizTitle(){ var v = document.getElementById("bizName").value.trim(); return v || "Your Company"; }
   function bizPoss(){ var n = bizTitle(); return /s$/i.test(n) ? n + "’" : n + "’s"; }
   function otherWords(){ var v = document.getElementById("bizOther").value.trim(); return v || "a project at my place"; }
-  function fill(s){ return s.replace(/\{bizs\}/g, bizPoss()).replace(/\{biz\}/g, bizTitle()).replace(/\{work\}/g, otherWords()); }
+  function hasPoss(n){ return /(['’]s|s['’])(?=[\s.,!?]|$)/i.test(n); }
+  function fill(s){ if (hasPoss(bizTitle())) s = s.replace("Thanks for calling {biz}. This is {bizs} AI assistant.", "Thanks for calling. You've reached the AI assistant for {biz}.").replace("You've reached the after-hours line.", "This is the after-hours line."); return s.replace(/\{bizs\}/g, bizPoss()).replace(/\{biz\}/g, bizTitle()).replace(/\{work\}/g, otherWords()); }
 
   var TRADES = {
     hvac: { time:"Tue 9:47 pm", lines:[
@@ -1435,7 +1436,7 @@ html.no-js #lost,html.no-js .calc .rows,html.no-js #payback{display:none}
     var poss = bizPoss();
     var trade = document.getElementById("bizTrade").value;
     document.getElementById("otherRow").hidden = trade !== "other";
-    var g = "Thanks for calling " + name + ". This is " + poss + " AI assistant. This call is recorded. ";
+    var g = hasPoss(name) ? "Thanks for calling. You've reached the AI assistant for " + name + ". This call is recorded. " : "Thanks for calling " + name + ". This is " + poss + " AI assistant. This call is recorded. ";
     g += tone === "friendly" ? "How can I help today?" : "What can I help you with?";
     if (document.getElementById("optEs").checked) g += " Para español, diga “español.”";
     document.getElementById("greeting").textContent = g;
